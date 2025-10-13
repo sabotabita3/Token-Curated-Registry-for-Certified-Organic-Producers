@@ -207,3 +207,63 @@
         (var-set voting-period new-period)
         (ok true)
     ))
+
+
+(define-map reputations 
+    {user: principal} 
+    {score: uint}
+)
+
+(define-map reputation-claims 
+    {voter: principal, producer: principal, challenge-id: uint} 
+    {claimed: bool}
+)
+
+(define-read-only (get-reputation (user principal))
+    (match (map-get? reputations {user: user})
+        reputation-entry (get score reputation-entry)
+        u0
+    )
+)
+
+(define-public (claim-voter-reputation (producer principal) (challenge-id uint))
+    (let (
+        (challenge (unwrap! (map-get? challenges {producer: producer, challenge-id: challenge-id}) ERR_NOT_FOUND))
+        (voter-vote (unwrap! (map-get? votes {voter: tx-sender, producer: producer, challenge-id: challenge-id}) ERR_NOT_FOUND))
+        (already-claimed (map-get? reputation-claims {voter: tx-sender, producer: producer, challenge-id: challenge-id}))
+        (challenger-won (> (get votes-for challenge) (get votes-against challenge)))
+        (voter-on-winning-side (if challenger-won 
+                                    (get vote voter-vote) 
+                                    (not (get vote voter-vote))))
+    )
+    (asserts! (get resolved challenge) ERR_CHALLENGE_EXPIRED)
+    (asserts! (is-none already-claimed) ERR_ALREADY_EXISTS)
+    
+    (if voter-on-winning-side
+        (let (
+            (voter-stake (get stake voter-vote))
+            (min-stake (var-get minimum-stake))
+            (reputation-base (/ voter-stake min-stake))
+            (reputation-earned (+ reputation-base u1))
+            (current-reputation (match (map-get? reputations {user: tx-sender}) 
+                                    existing-rep (get score existing-rep) 
+                                    u0))
+        )
+            (map-set reputations 
+                {user: tx-sender} 
+                {score: (+ current-reputation reputation-earned)}
+            )
+            (map-set reputation-claims 
+                {voter: tx-sender, producer: producer, challenge-id: challenge-id} 
+                {claimed: true}
+            )
+            (ok reputation-earned)
+        )
+        (begin
+            (map-set reputation-claims 
+                {voter: tx-sender, producer: producer, challenge-id: challenge-id} 
+                {claimed: true}
+            )
+            (ok u0)
+        )
+    )))
