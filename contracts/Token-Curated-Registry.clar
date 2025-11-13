@@ -267,3 +267,27 @@
             (ok u0)
         )
     )))
+
+
+(define-public (record-weighted-vote (voter principal) (producer principal) (challenge-id uint) (vote-for bool) (stake-amount uint) (weighted-power uint))
+    (let (
+        (challenge (unwrap! (map-get? challenges {producer: producer, challenge-id: challenge-id}) ERR_NOT_FOUND))
+    )
+    (asserts! (is-none (map-get? votes {voter: voter, producer: producer, challenge-id: challenge-id})) ERR_ALREADY_VOTED)
+    
+    (map-set votes
+        {voter: voter, producer: producer, challenge-id: challenge-id}
+        {vote: vote-for, stake: stake-amount}
+    )
+    
+    (if vote-for
+        (map-set challenges
+            {producer: producer, challenge-id: challenge-id}
+            (merge challenge {votes-for: (+ (get votes-for challenge) weighted-power)})
+        )
+        (map-set challenges
+            {producer: producer, challenge-id: challenge-id}
+            (merge challenge {votes-against: (+ (get votes-against challenge) weighted-power)})
+        )
+    )
+    (ok true)))
